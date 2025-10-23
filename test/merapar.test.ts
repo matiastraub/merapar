@@ -1,17 +1,29 @@
-// import * as cdk from 'aws-cdk-lib';
-// import { Template } from 'aws-cdk-lib/assertions';
-// import * as Merapar from '../lib/merapar-stack';
+import * as cdk from 'aws-cdk-lib'
+import { Template } from 'aws-cdk-lib/assertions'
+import { MeraparStack } from '../lib/merapar-stack'
 
-// example test. To run these tests, uncomment this file along with the
-// example resource in lib/merapar-stack.ts
-test('SQS Queue Created', () => {
-//   const app = new cdk.App();
-//     // WHEN
-//   const stack = new Merapar.MeraparStack(app, 'MyTestStack');
-//     // THEN
-//   const template = Template.fromStack(stack);
+test('Lambda Function, API Gateway, and SSM Parameter Created', () => {
+  const app = new cdk.App()
+  const stack = new MeraparStack(app, 'MyTestStack')
+  const template = Template.fromStack(stack)
 
-//   template.hasResourceProperties('AWS::SQS::Queue', {
-//     VisibilityTimeout: 300
-//   });
-});
+  // Check Lambda exists
+  template.hasResourceProperties('AWS::Lambda::Function', {
+    Runtime: 'nodejs20.x',
+  })
+
+  // Check API Gateway exists
+  template.hasResource('AWS::ApiGateway::RestApi', {})
+
+  // Check SSM Parameter exists
+  template.hasResourceProperties('AWS::SSM::Parameter', {
+    Type: 'String',
+    Name: '/dynamic-html/content-string',
+    Value: 'Hello World!',
+  })
+
+  // Check API Gateway method (GET)
+  template.hasResourceProperties('AWS::ApiGateway::Method', {
+    HttpMethod: 'GET',
+  })
+})

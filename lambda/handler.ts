@@ -1,32 +1,43 @@
-import { SSMClient, GetParameterCommand } from '@aws-sdk/client-ssm'
+import {
+  SSMClient,
+  GetParameterCommand,
+  GetParameterCommandOutput,
+} from '@aws-sdk/client-ssm'
 import { generateHtml } from './html-template'
+import { ApiResponse } from './types'
 
 const client = new SSMClient({})
-const PARAM_NAME = process.env.PARAM_NAME!
+const PARAM_NAME = process.env.PARAM_NAME as string
 
 if (!PARAM_NAME) {
   throw new Error('Environment variable PARAM_NAME is not set')
 }
 
-export const handler = async () => {
+function createHtmlResponse(status: number, body: string): ApiResponse {
+  return {
+    statusCode: status,
+    headers: { 'Content-Type': 'text/html' },
+    body,
+  }
+}
+
+export const handler = async (): Promise<ApiResponse> => {
   try {
-    const command = new GetParameterCommand({ Name: PARAM_NAME })
-    const response = await client.send(command)
+    const command: GetParameterCommand = new GetParameterCommand({
+      Name: PARAM_NAME,
+    })
+    const response: GetParameterCommandOutput = await client.send(command)
 
     if (!response.Parameter?.Value) {
       throw new Error(`SSM parameter ${PARAM_NAME} has no value`)
     }
 
     const value = response.Parameter.Value
-    console.log('Fetched value:', value)
-
-    return {
-      statusCode: 200,
-      headers: { 'Content-Type': 'text/html' },
-      body: generateHtml(value),
-    }
-  } catch (err: any) {
+    return createHtmlResponse(200, generateHtml(value))
+  } catch (err: unknown) {
+    const errorMessage =
+      err instanceof Error ? err.message : 'Unknown error occurred'
     console.error('Error fetching SSM parameter:', err)
-    return { statusCode: 500, body: `<h1>Error</h1><p>${err.message}</p>` }
+    return createHtmlResponse(500, `<h1>Error</h1><p>${errorMessage}</p>`)
   }
 }

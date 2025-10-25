@@ -1,36 +1,46 @@
-import * as cdk from 'aws-cdk-lib'
-import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs'
+import {
+  Stack,
+  StackProps,
+  aws_ssm,
+  aws_lambda_nodejs,
+  aws_lambda,
+  aws_apigateway,
+  CfnOutput,
+} from 'aws-cdk-lib'
 import { Construct } from 'constructs'
-import * as ssm from 'aws-cdk-lib/aws-ssm'
-import * as apigateway from 'aws-cdk-lib/aws-apigateway'
+import { MeraparStackProps } from './types/merapar-stack-props'
 
-export class MeraparStack extends cdk.Stack {
-  constructor(scope: Construct, id: string, props?: cdk.StackProps) {
+export class MeraparStack extends Stack {
+  constructor(scope: Construct, id: string, props?: MeraparStackProps) {
     super(scope, id, props)
 
     // SSM Parameter to store dynamic string
-    const param = new ssm.StringParameter(this, 'DynamicString', {
-      parameterName: '/dynamic-html/content-string',
+    const param = new aws_ssm.StringParameter(this, 'DynamicString', {
+      parameterName: props?.parameterName ?? '/dynamic-html/content-string',
       stringValue: 'Hello World!',
     })
 
-    const lambdaFunction = new NodejsFunction(this, 'MyLambdaFunction', {
-      entry: 'lambda/handler.ts',
-      handler: 'handler',
-      runtime: cdk.aws_lambda.Runtime.NODEJS_20_X,
-      environment: { PARAM_NAME: param.parameterName },
-      bundling: {
-        minify: true,
-        sourceMap: true,
-        externalModules: ['aws-sdk'], // Use the 'aws-sdk' available in the Lambda runtime
-      },
-    })
+    const lambdaFunction = new aws_lambda_nodejs.NodejsFunction(
+      this,
+      'LambdaFunction',
+      {
+        entry: 'lambda/handler.ts',
+        handler: 'handler',
+        runtime: aws_lambda.Runtime.NODEJS_20_X,
+        environment: { PARAM_NAME: param.parameterName },
+        bundling: {
+          minify: true,
+          sourceMap: true,
+          externalModules: ['@aws-sdk/*'], // Use the 'aws-sdk' available in the Lambda runtime
+        },
+      }
+    )
 
     // Allow Lambda to read parameter
     param.grantRead(lambdaFunction)
 
     // API Gateway
-    const api = new apigateway.LambdaRestApi(this, 'WebPageApi', {
+    const api = new aws_apigateway.LambdaRestApi(this, 'WebPageApi', {
       handler: lambdaFunction,
       proxy: false,
     })
@@ -38,11 +48,12 @@ export class MeraparStack extends cdk.Stack {
     api.root.addMethod('GET')
 
     // Outputs
-    new cdk.CfnOutput(this, 'WebPageURL', {
+    new CfnOutput(this, 'WebPageURL', {
       value: api.url ?? 'Error',
       description: 'Open this URL to view the page',
+      exportName: 'WebPageURL', //optional for cross-stack references
     })
-    new cdk.CfnOutput(this, 'UpdateCommand', {
+    new CfnOutput(this, 'UpdateCommand', {
       value: `aws ssm put-parameter --name "${param.parameterName}" --value "New Text" --overwrite`,
       description: 'Command to update webpage content',
     })
